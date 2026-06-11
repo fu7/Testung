@@ -4,6 +4,7 @@
 
 static fs_node_t root;
 static fs_node_t *cwd;
+u32 fs_generation;
 
 void fs_init(void)
 {
@@ -86,6 +87,24 @@ fs_node_t *fs_resolve(const char *path)
     return walk(path, NULL, NULL);
 }
 
+fs_node_t *fs_add_child(fs_node_t *parent, const char *name, fs_type_t type)
+{
+    if (!parent || parent->type != FS_DIR || !name[0])
+        return NULL;
+
+    fs_node_t *n = kmalloc(sizeof(fs_node_t));
+    if (!n)
+        return NULL;
+    memset(n, 0, sizeof(*n));
+    strncpy(n->name, name, FS_NAME_MAX - 1);
+    n->type = type;
+    n->parent = parent;
+    n->next = parent->child;
+    parent->child = n;
+    fs_generation++;
+    return n;
+}
+
 fs_node_t *fs_create(const char *path, fs_type_t type)
 {
     fs_node_t *parent;
@@ -97,16 +116,7 @@ fs_node_t *fs_create(const char *path, fs_type_t type)
     if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
         return NULL;
 
-    fs_node_t *n = kmalloc(sizeof(fs_node_t));
-    if (!n)
-        return NULL;
-    memset(n, 0, sizeof(*n));
-    strcpy(n->name, name);
-    n->type = type;
-    n->parent = parent;
-    n->next = parent->child;
-    parent->child = n;
-    return n;
+    return fs_add_child(parent, name, type);
 }
 
 static void free_tree(fs_node_t *n)
@@ -143,6 +153,7 @@ int fs_remove(const char *path)
             if (c->next == n) { c->next = n->next; break; }
     }
     free_tree(n);
+    fs_generation++;
     return 0;
 }
 
@@ -164,6 +175,7 @@ int fs_write(fs_node_t *f, const char *data, u32 len, bool append)
     }
     memcpy(f->data + base, data, len);
     f->size = need;
+    fs_generation++;
     return 0;
 }
 

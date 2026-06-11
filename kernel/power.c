@@ -2,9 +2,11 @@
 #include "io.h"
 #include "timer.h"
 #include "console.h"
+#include "disk.h"
 
 void power_reboot(void)
 {
+    disk_sync();
     kprint("rebooting...\n");
     sleep_ms(100);
     u8 t = 0x02;
@@ -17,6 +19,7 @@ void power_reboot(void)
 
 void power_shutdown(void)
 {
+    disk_sync();
     kprint("powering off...\n");
     sleep_ms(100);
     outw(0x604, 0x2000);                 /* QEMU */

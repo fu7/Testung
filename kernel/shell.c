@@ -14,6 +14,7 @@
 #include "notify.h"
 #include "task.h"
 #include "exec.h"
+#include "disk.h"
 
 #define LINE_MAX 256
 #define ARG_MAX  16
@@ -178,6 +179,7 @@ static void cmd_help(void)
         "  hexdump <file>    hex view of a file\n"
         "  write <f> <text>  overwrite file with text\n"
         "  append <f> <text> append text to file\n"
+        "  sync              flush /disk to the hard disk now\n"
         "  exec <path>       run an ELF program in ring 3 (try /bin/hello)\n"
         "  ps                list tasks\n"
         "  spawn             start a demo background thread\n"
@@ -535,6 +537,14 @@ void shell_execute(char *line)
     else if (strcmp(cmd, "mkdir") == 0)    cmd_mkdir(argc, argv);
     else if (strcmp(cmd, "touch") == 0)    cmd_touch(argc, argv);
     else if (strcmp(cmd, "rm") == 0)       cmd_rm(argc, argv);
+    else if (strcmp(cmd, "sync") == 0) {
+        if (!disk_present()) {
+            kprint("no disk detected\n");
+        } else {
+            disk_sync();
+            kprint("synced /disk\n");
+        }
+    }
     else if (strcmp(cmd, "exec") == 0) {
         if (argc < 2) {
             kprint("usage: exec <path>   (try: exec /bin/hello)\n");

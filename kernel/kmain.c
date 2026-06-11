@@ -17,6 +17,7 @@
 #include "gfx.h"
 #include "gui.h"
 #include "task.h"
+#include "disk.h"
 
 static void step(const char *what)
 {
@@ -104,6 +105,9 @@ void kmain(void)
     heap_init();        step("kernel heap (16 MiB)");
     fs_init();
     fs_populate();      step("RAM filesystem mounted at /");
+    disk_init();
+    if (disk_present())
+                        step("persistent storage mounted at /disk (16 MiB)");
     task_init();        step("scheduler online (preemptive, 100 Hz slices)");
 
     sti();

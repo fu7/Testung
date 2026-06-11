@@ -18,9 +18,10 @@ KERNEL_OBJ := build/entry.o build/interrupts.o \
 USER_CFLAGS := -m32 -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
                -fno-builtin -nostdlib -mgeneral-regs-only -O2 -Wall
 
-# disk layout: 1 boot sector + 8 stage-2 sectors + 512 kernel sectors
+# disk layout: 1 boot sector + 8 stage-2 sectors + 512 kernel sectors,
+# then a 16 MiB persistent data region at sector 2048
 KERNEL_MAX := 262144
-IMG_SIZE   := 266752
+IMG_SIZE   := 17825792
 IMG        := build/glass67.img
 
 all: $(IMG)

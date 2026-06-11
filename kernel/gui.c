@@ -13,6 +13,7 @@
 #include "power.h"
 #include "apps.h"
 #include "notify.h"
+#include "disk.h"
 #include "io.h"
 
 #define TB_H   46
@@ -1023,6 +1024,8 @@ void gui_run(void)
             last_clock = timer_ticks();
             update_clock();
             sysmon_second();
+            if (timer_uptime_seconds() % 10 == 0)
+                disk_sync();             /* persist /disk every ~10 s */
             dirty = true;
         }
 
