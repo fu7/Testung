@@ -8,6 +8,7 @@
 #include "heap.h"
 #include "timer.h"
 #include "console.h"
+#include "gui.h"
 
 #define TOOL_H 36
 #define PATH_H 26
@@ -22,6 +23,8 @@ typedef struct {
     u32 last_tick;
     int last_idx;
     char status[64];
+    int press_mx, press_my;
+    bool drag_sent;
 } exp_t;
 
 static window_t *exp_win;
@@ -128,7 +131,11 @@ static void open_row(exp_t *e, fs_node_t **rows, int n, int idx)
     } else {
         char path[256];
         node_path(nd->parent, nd->name, path, sizeof(path));
-        notepad_open(path);
+        int n2 = strlen(path);
+        if (n2 > 4 && strcmp(path + n2 - 4, ".gim") == 0)
+            viewer_open(path);
+        else
+            notepad_open(path);
     }
 }
 
@@ -187,9 +194,31 @@ static void toolbar_click(window_t *win, exp_t *e, int mx, int my)
 
 static void on_mouse(window_t *win, int mx, int my, int ev)
 {
+    exp_t *e = win->data;
+
+    if (ev == M_WHEEL) {
+        e->scroll += wm_wheel;
+        return;
+    }
+    if (ev == M_DRAG && !e->drag_sent && e->sel >= 0) {
+        int ddx = mx - e->press_mx, ddy = my - e->press_my;
+        if (ddx * ddx + ddy * ddy > 196) {
+            fs_node_t *rows[MAX_ROWS];
+            int n = build_rows(e, rows);
+            if (e->sel < n && rows[e->sel] && rows[e->sel]->type == FS_FILE) {
+                char path[256];
+                node_path(e->dir, rows[e->sel]->name, path, sizeof(path));
+                gui_drag_file(path);
+            }
+            e->drag_sent = true;
+        }
+        return;
+    }
     if (ev != M_DOWN)
         return;
-    exp_t *e = win->data;
+    e->press_mx = mx;
+    e->press_my = my;
+    e->drag_sent = false;
 
     if (my < TOOL_H) {
         toolbar_click(win, e, mx, my);

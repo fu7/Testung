@@ -82,6 +82,8 @@ start:
     cmp al, '3'
     je .res_1280
     cmp al, '4'
+    je .res_1920
+    cmp al, '5'
     je .text_mode
     ; default / '2'
     mov word [want_w], 1024
@@ -94,6 +96,10 @@ start:
 .res_1280:
     mov word [want_w], 1280
     mov word [want_h], 720
+    jmp .have_res
+.res_1920:
+    mov word [want_w], 1920
+    mov word [want_h], 1080
 .have_res:
 
     ; ---- find + set the VBE mode (32 bpp linear framebuffer) ----
@@ -306,7 +312,7 @@ fb_pitch:   dd 0
 msg_menu:
     db "Glass 67", 13, 10
     db "Select display mode:", 13, 10
-    db "  1) 800x600   2) 1024x768   3) 1280x720   4) text console", 13, 10
+    db "  1) 800x600  2) 1024x768  3) 1280x720  4) 1920x1080  5) text console", 13, 10
     db "Booting 1024x768 in 3s...", 13, 10, 0
 disk_err: db 0
 msg_disk:

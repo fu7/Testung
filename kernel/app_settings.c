@@ -18,9 +18,16 @@ static const u32 accents[6] = {
     0x28B4B4,    /* teal */
 };
 
-#define ROW_THEME_Y   46
-#define ROW_ACCENT_Y  130
-#define SW            34
+static const char *wall_names[4] = { "Bloom", "Waves", "Grid", "Solid" };
+
+#define ROW_THEME_Y  40
+#define ROW_ACC_LBL  96
+#define ROW_ACCENT_Y 120
+#define ROW_WAL_LBL  176
+#define ROW_WALL_Y   200
+#define ROW_DISP_Y   252
+#define ROW_ABOUT_Y  316
+#define SW           34
 
 static void on_draw(window_t *w, int cx, int cy)
 {
@@ -28,9 +35,7 @@ static void on_draw(window_t *w, int cx, int cy)
     wm_content_rect(w, &x0, &y0, &cw, &ch);
     gfx_fill(cx, cy, cw, ch, TH->surface);
 
-    gfx_text(cx + 16, cy + 16, "Appearance", TH->text);
-
-    /* theme buttons */
+    gfx_text(cx + 16, cy + 12, "Appearance", TH->text);
     const char *names[2] = { "Dark", "Light" };
     for (int i = 0; i < 2; i++) {
         int bx = cx + 16 + i * 110;
@@ -41,7 +46,7 @@ static void on_draw(window_t *w, int cx, int cy)
                  names[i], on ? RGB(255, 255, 255) : TH->text);
     }
 
-    gfx_text(cx + 16, cy + ROW_ACCENT_Y - 28, "Accent color", TH->text);
+    gfx_text(cx + 16, cy + ROW_ACC_LBL, "Accent color", TH->text);
     for (int i = 0; i < 6; i++) {
         int bx = cx + 16 + i * (SW + 12);
         gfx_fill_rounded(bx, cy + ROW_ACCENT_Y, SW, SW, 10, accents[i]);
@@ -49,18 +54,31 @@ static void on_draw(window_t *w, int cx, int cy)
             gfx_rect(bx - 2, cy + ROW_ACCENT_Y - 2, SW + 4, SW + 4, TH->text);
     }
 
-    char buf[80];
-    gfx_text(cx + 16, cy + ROW_ACCENT_Y + 60, "Display", TH->text);
+    gfx_text(cx + 16, cy + ROW_WAL_LBL, "Wallpaper", TH->text);
+    for (int i = 0; i < 4; i++) {
+        int bx = cx + 16 + i * 96;
+        bool on = gui_wallpaper_style() == i;
+        gfx_fill_rounded(bx, cy + ROW_WALL_Y, 88, 30, 8,
+                         on ? theme_accent : TH->field);
+        gfx_text(bx + (88 - gfx_text_w(wall_names[i])) / 2, cy + ROW_WALL_Y + 7,
+                 wall_names[i], on ? RGB(255, 255, 255) : TH->text);
+    }
+    if (gui_wallpaper_style() == WALL_CUSTOM)
+        gfx_text(cx + 16 + 4 * 96, cy + ROW_WALL_Y + 7, "(custom)",
+                 TH->text_dim);
+
+    char buf[96];
+    gfx_text(cx + 16, cy + ROW_DISP_Y, "Display", TH->text);
     ksprintf(buf, "%d x %d x 32  (pick a different mode at the boot menu)",
              gfx_w(), gfx_h());
-    gfx_text(cx + 16, cy + ROW_ACCENT_Y + 84, buf, TH->text_dim);
+    gfx_text(cx + 16, cy + ROW_DISP_Y + 24, buf, TH->text_dim);
 
-    gfx_text(cx + 16, cy + ROW_ACCENT_Y + 124, "About", TH->text);
-    gfx_text(cx + 16, cy + ROW_ACCENT_Y + 148,
-             "Glass 67 (2.0) -- built entirely from scratch", TH->text_dim);
+    gfx_text(cx + 16, cy + ROW_ABOUT_Y, "About", TH->text);
+    gfx_text(cx + 16, cy + ROW_ABOUT_Y + 24,
+             "Glass 67 (3.0) -- built entirely from scratch", TH->text_dim);
     ksprintf(buf, "i386 protected mode, %u MiB RAM, ramfs, COM1 mirror",
              (u32)(pmm_ram_bytes() / (1024 * 1024)));
-    gfx_text(cx + 16, cy + ROW_ACCENT_Y + 168, buf, TH->text_dim);
+    gfx_text(cx + 16, cy + ROW_ABOUT_Y + 44, buf, TH->text_dim);
 }
 
 static void on_mouse(window_t *w, int mx, int my, int ev)
@@ -87,6 +105,14 @@ static void on_mouse(window_t *w, int mx, int my, int ev)
             return;
         }
     }
+    for (int i = 0; i < 4; i++) {
+        int bx = 16 + i * 96;
+        if (mx >= bx && mx < bx + 88 &&
+            my >= ROW_WALL_Y && my < ROW_WALL_Y + 30) {
+            gui_set_wallpaper_style(i);
+            return;
+        }
+    }
 }
 
 static void on_close(window_t *w)
@@ -101,7 +127,7 @@ void app_settings(void)
         wm_focus(st_win);
         return;
     }
-    window_t *w = wm_create("Settings", ICON_SETTINGS, 520, 420);
+    window_t *w = wm_create("Settings", ICON_SETTINGS, 540, 460);
     if (!w)
         return;
     w->on_draw = on_draw;

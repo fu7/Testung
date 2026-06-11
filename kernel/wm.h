@@ -5,16 +5,19 @@
 #define WM_MAX  10
 
 /* content-relative mouse event types */
-#define M_MOVE 0
-#define M_DOWN 1
-#define M_UP   2
-#define M_DRAG 3
+#define M_MOVE  0
+#define M_DOWN  1
+#define M_UP    2
+#define M_DRAG  3
+#define M_WHEEL 4                      /* delta in wm_wheel */
 
 typedef struct window window_t;
 struct window {
     bool used;
     bool minimized;
+    bool resizable;
     int x, y, w, h;                /* outer frame (title bar included) */
+    int min_w, min_h;
     char title[48];
     int icon;
     void *data;
@@ -22,7 +25,11 @@ struct window {
     void (*on_mouse)(window_t *, int mx, int my, int ev);
     void (*on_key)(window_t *, int key);
     void (*on_close)(window_t *);
+    void (*on_resize)(window_t *);
+    bool (*on_tick)(window_t *);   /* called every ~10ms; return true to redraw */
 };
+
+extern int wm_wheel;                   /* wheel delta for M_WHEEL events */
 
 extern window_t *wm_order[WM_MAX];     /* bottom .. top */
 extern int wm_count;

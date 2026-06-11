@@ -7,7 +7,7 @@
 
 static volatile u16 buf[BUF_SIZE];
 static volatile u32 head, tail;
-static bool shift, caps, extended;
+static bool shift, caps, extended, ctrl;
 
 /* US QWERTY, scancode set 1 */
 static const char map_normal[128] = {
@@ -49,6 +49,8 @@ static void kbd_irq(regs_t *r)
         u8 make = sc & 0x7F;
         if (!extended && (make == 0x2A || make == 0x36))
             shift = false;
+        if (make == 0x1D)
+            ctrl = false;
         extended = false;
         return;
     }
@@ -62,6 +64,7 @@ static void kbd_irq(regs_t *r)
         case 0x4D: push(KEY_RIGHT); return;
         case 0x53: push(KEY_DEL);   return;
         case 0x1C: push('\n');      return;
+        case 0x1D: ctrl = true;     return;
         default: return;
         }
     }
@@ -69,10 +72,18 @@ static void kbd_irq(regs_t *r)
     switch (sc) {
     case 0x2A: case 0x36: shift = true; return;
     case 0x3A: caps = !caps; return;
+    case 0x1D: ctrl = true; return;
     }
 
     if (sc < 128) {
         char c = shift ? map_shift[sc] : map_normal[sc];
+        if (ctrl && c) {
+            char low = (c >= 'A' && c <= 'Z') ? c + 32 : c;
+            if (low >= 'a' && low <= 'z') {
+                push(KEY_CTRL(low));
+                return;
+            }
+        }
         if (c >= 'a' && c <= 'z' && caps)
             c -= 32;
         else if (c >= 'A' && c <= 'Z' && caps)

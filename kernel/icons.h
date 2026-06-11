@@ -8,6 +8,10 @@ enum {
     ICON_PAINT,
     ICON_SYSMON,
     ICON_SETTINGS,
+    ICON_CALC,
+    ICON_SNAKE,
+    ICON_VIEWER,
+    ICON_TASKMGR,
     ICON_COUNT,
 };
 

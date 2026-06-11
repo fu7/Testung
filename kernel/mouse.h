@@ -4,6 +4,7 @@
 typedef struct {
     i16 x, y;
     u8 buttons;        /* bit0 = left, bit1 = right, bit2 = middle */
+    i8 wheel;          /* scroll: positive = down */
 } mouse_event_t;
 
 void mouse_init(int screen_w, int screen_h);

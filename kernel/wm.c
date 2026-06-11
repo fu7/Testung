@@ -13,6 +13,7 @@ int wm_count;
 
 window_t *wm_hover_win;
 int wm_hover_btn;
+int wm_wheel;
 
 static int cascade;
 
@@ -29,6 +30,9 @@ window_t *wm_create(const char *title, int icon, int w, int h)
 
     memset(win, 0, sizeof(*win));
     win->used = true;
+    win->resizable = true;
+    win->min_w = 260;
+    win->min_h = 160;
     win->w = w;
     win->h = h;
     win->x = 70 + cascade * 36;

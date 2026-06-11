@@ -7,6 +7,7 @@
 #define KEY_LEFT  0x102
 #define KEY_RIGHT 0x103
 #define KEY_DEL   0x104
+#define KEY_CTRL(c) (0x200 | (c))      /* Ctrl+letter, lowercase */
 
 void putch(char c);                 /* write to VGA + mirror to serial */
 void kprint(const char *s);

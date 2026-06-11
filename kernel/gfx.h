@@ -24,6 +24,10 @@ void gfx_blend_rounded(int x, int y, int w, int h, int r, u32 c, u8 alpha);
 /* Copy a w x h pixel block from src (row stride in pixels) to (x, y). */
 void gfx_blit(int x, int y, int w, int h, const u32 *src, int src_stride);
 
+/* Nearest-neighbour scaled blit of a sw x sh image into a dw x dh rect. */
+void gfx_blit_scaled(int dx, int dy, int dw, int dh,
+                     const u32 *src, int sw, int sh);
+
 void gfx_char(int x, int y, char ch, u32 c);
 void gfx_text(int x, int y, const char *s, u32 c);
 void gfx_text2(int x, int y, const char *s, u32 c);   /* 2x scale */

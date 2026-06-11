@@ -7,11 +7,14 @@
 #include "string.h"
 #include "heap.h"
 #include "console.h"
+#include "clipboard.h"
+#include "notify.h"
 
 #define NP_CAP  16384
 #define TOOL_H  36
 #define MARGIN  8
 #define LINE_H  16
+#define GUT     44
 
 typedef struct {
     char path[96];
@@ -19,6 +22,8 @@ typedef struct {
     int len, cur;
     int scroll;                 /* first visible line */
     bool path_focus;
+    bool find_focus;
+    char find[40];
     char status[64];
 } np_t;
 
@@ -154,12 +159,24 @@ static void on_draw(window_t *w, int cx, int cy)
     if (crow >= n->scroll + rows)
         n->scroll = crow - rows + 1;
 
+    gfx_fill(cx + GUT - 4, cy + TOOL_H, 1, ch - TOOL_H - 22, TH->border);
+    int tl_total = total_lines(n);
     int pos = line_start(n, n->scroll);
     for (int r = 0; r < rows && pos <= n->len; r++) {
-        int x = cx + MARGIN;
         int y = cy + TOOL_H + MARGIN + r * LINE_H;
+        if (n->scroll + r < tl_total) {
+            char ln[8];
+            ksprintf(ln, "%3d", n->scroll + r + 1);
+            gfx_text(cx + 6, y, ln, TH->text_dim);
+        }
+        int look = pos;
+        while (look < n->len && n->buf[look] == ' ')
+            look++;
+        u32 color = (look < n->len && n->buf[look] == '#')
+                    ? RGB(110, 200, 120) : TH->text;
+        int x = cx + GUT + MARGIN;
         while (pos < n->len && n->buf[pos] != '\n') {
-            gfx_char(x, y, n->buf[pos], TH->text);
+            gfx_char(x, y, n->buf[pos], color);
             x += 8;
             pos++;
         }
@@ -167,9 +184,20 @@ static void on_draw(window_t *w, int cx, int cy)
     }
 
     if (!n->path_focus) {
-        int cxp = cx + MARGIN + ccol * 8;
+        int cxp = cx + GUT + MARGIN + ccol * 8;
         int cyp = cy + TOOL_H + MARGIN + (crow - n->scroll) * LINE_H;
         gfx_fill(cxp, cyp, 2, LINE_H, theme_accent);
+    }
+
+    /* find bar */
+    if (n->find_focus) {
+        gfx_fill_rounded(cx + 8, cy + ch - 46, 260, 24, 6, TH->field);
+        gfx_rect(cx + 8, cy + ch - 46, 260, 24, theme_accent);
+        char fb[56];
+        ksprintf(fb, "find: %s", n->find);
+        gfx_text(cx + 16, cy + ch - 42, fb, TH->text);
+        gfx_text(cx + 280, cy + ch - 42, "Enter = next, Esc = close",
+                 TH->text_dim);
     }
 
     /* status line */
@@ -189,9 +217,71 @@ static void insert_char(np_t *n, char c)
     n->len++;
 }
 
+static void do_find(np_t *n)
+{
+    int fl = strlen(n->find);
+    if (!fl || n->len < fl)
+        return;
+    for (int st = n->cur + 1; st <= n->len - fl; st++)
+        if (memcmp(n->buf + st, n->find, fl) == 0) {
+            n->cur = st;
+            ksprintf(n->status, "found '%s'", n->find);
+            return;
+        }
+    for (int st = 0; st <= n->len - fl; st++)
+        if (memcmp(n->buf + st, n->find, fl) == 0) {
+            n->cur = st;
+            ksprintf(n->status, "found '%s' (wrapped)", n->find);
+            return;
+        }
+    ksprintf(n->status, "'%s' not found", n->find);
+}
+
 static void on_key(window_t *w, int key)
 {
     np_t *n = w->data;
+
+    if (key == KEY_CTRL('s')) {
+        np_save(n);
+        notify("Notepad", n->status);
+        return;
+    }
+    if (key == KEY_CTRL('f')) {
+        n->find_focus = !n->find_focus;
+        return;
+    }
+    if (key == KEY_CTRL('c')) {
+        int st = n->cur, en = n->cur;
+        while (st > 0 && n->buf[st - 1] != '\n') st--;
+        while (en < n->len && n->buf[en] != '\n') en++;
+        clipboard_set(n->buf + st, en - st);
+        strcpy(n->status, "line copied");
+        return;
+    }
+    if (key == KEY_CTRL('v')) {
+        const char *p = clipboard_get();
+        for (; *p; p++)
+            if ((*p >= 32 && *p < 127) || *p == '\n')
+                insert_char(n, *p);
+        strcpy(n->status, "pasted");
+        return;
+    }
+
+    if (n->find_focus) {
+        int fl = strlen(n->find);
+        if (key == '\n')
+            do_find(n);
+        else if (key == 27)
+            n->find_focus = false;
+        else if (key == '\b') {
+            if (fl > 0)
+                n->find[fl - 1] = 0;
+        } else if (key >= 32 && key < 127 && fl < (int)sizeof(n->find) - 1) {
+            n->find[fl] = (char)key;
+            n->find[fl + 1] = 0;
+        }
+        return;
+    }
 
     if (n->path_focus) {
         int plen = strlen(n->path);
@@ -287,7 +377,7 @@ static void on_mouse(window_t *w, int mx, int my, int ev)
 
     n->path_focus = false;
     int row = n->scroll + (my - TOOL_H - MARGIN) / LINE_H;
-    int col = (mx - MARGIN + 4) / 8;
+    int col = (mx - GUT - MARGIN + 4) / 8;
     if (row < 0) row = 0;
     if (col < 0) col = 0;
     int tl = total_lines(n);

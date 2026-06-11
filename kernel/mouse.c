@@ -9,7 +9,8 @@ static volatile u32 qhead, qtail;
 
 static int mx, my, max_x, max_y;
 static u8 cycle;
-static u8 packet[3];
+static u8 packet[4];
+static u8 packet_size = 3;
 
 static void wait_write(void)
 {
@@ -35,7 +36,7 @@ static void mouse_send(u8 cmd)
     inb(0x60);                          /* eat the ACK */
 }
 
-static void push_event(void)
+static void push_event(i8 wheel)
 {
     u32 next = (qhead + 1) % QSIZE;
     if (next == qtail)
@@ -43,6 +44,7 @@ static void push_event(void)
     queue[qhead].x = (i16)mx;
     queue[qhead].y = (i16)my;
     queue[qhead].buttons = packet[0] & 7;
+    queue[qhead].wheel = wheel;
     qhead = next;
 }
 
@@ -59,7 +61,7 @@ static void mouse_irq(regs_t *r)
     if (cycle == 0 && !(b & 0x08))      /* resync on bad first byte */
         return;
     packet[cycle++] = b;
-    if (cycle < 3)
+    if (cycle < packet_size)
         return;
     cycle = 0;
 
@@ -68,13 +70,19 @@ static void mouse_irq(regs_t *r)
 
     int dx = packet[1] - ((packet[0] & 0x10) ? 256 : 0);
     int dy = packet[2] - ((packet[0] & 0x20) ? 256 : 0);
+    i8 wheel = 0;
+    if (packet_size == 4) {
+        wheel = packet[3] & 0x0F;
+        if (wheel > 7)
+            wheel -= 16;
+    }
     mx += dx;
     my -= dy;
     if (mx < 0) mx = 0;
     if (my < 0) my = 0;
     if (mx > max_x) mx = max_x;
     if (my > max_y) my = max_y;
-    push_event();
+    push_event(wheel);
 }
 
 void mouse_init(int screen_w, int screen_h)
@@ -99,6 +107,22 @@ void mouse_init(int screen_w, int screen_h)
     outb(0x60, cfg);
 
     mouse_send(0xF6);                   /* defaults */
+
+    /* IntelliMouse magic: sample rates 200,100,80 then read the ID;
+       ID 3 means a scroll wheel is present (4-byte packets). */
+    mouse_send(0xF3); mouse_send(200);
+    mouse_send(0xF3); mouse_send(100);
+    mouse_send(0xF3); mouse_send(80);
+    wait_write();
+    outb(0x64, 0xD4);
+    wait_write();
+    outb(0x60, 0xF2);
+    wait_read();
+    inb(0x60);                          /* ACK */
+    wait_read();
+    if (inb(0x60) == 3)
+        packet_size = 4;
+
     mouse_send(0xF4);                   /* enable reporting */
 
     irq_register(12, mouse_irq);

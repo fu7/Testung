@@ -32,6 +32,7 @@ static void fs_populate(void)
     fs_create("/etc", FS_DIR);
     fs_create("/home", FS_DIR);
     fs_create("/home/vali", FS_DIR);
+    fs_create("/home/vali/pictures", FS_DIR);
 
     fs_node_t *f = fs_create("/etc/motd", FS_FILE);
     if (f) {

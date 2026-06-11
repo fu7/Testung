@@ -11,6 +11,7 @@
 #include "pci.h"
 #include "io.h"
 #include "power.h"
+#include "notify.h"
 
 #define LINE_MAX 256
 #define ARG_MAX  16
@@ -480,6 +481,12 @@ void shell_execute(char *line)
     else if (strcmp(cmd, "color") == 0)    cmd_color(argc, argv);
     else if (strcmp(cmd, "beep") == 0)
         beep(argc > 1 ? (u32)atoi(argv[1]) : 880, argc > 2 ? (u32)atoi(argv[2]) : 150);
+    else if (strcmp(cmd, "notify") == 0) {
+        char text[LINE_MAX];
+        join_args(argc, argv, 1, text, sizeof(text));
+        notify("Shell", text[0] ? text : "ping!");
+        kprint("notification sent\n");
+    }
     else if (strcmp(cmd, "history") == 0) {
         for (int i = 0; i < hist_count; i++)
             kprintf("  %d  %s\n", i + 1, history[i]);

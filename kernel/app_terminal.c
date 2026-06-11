@@ -8,6 +8,7 @@
 #include "fs.h"
 #include "string.h"
 #include "heap.h"
+#include "clipboard.h"
 
 #define PAD 8
 
@@ -127,10 +128,46 @@ static void on_key(window_t *w, int key)
         }
         return;
     }
+    if (key == KEY_CTRL('v')) {
+        const char *p = clipboard_get();
+        for (; *p; p++)
+            if (*p >= 32 && *p < 127 && t->len < (int)sizeof(t->line) - 1) {
+                t->line[t->len++] = *p;
+                term_putc(t, *p);
+            }
+        return;
+    }
     if (key >= 32 && key < 127 && t->len < (int)sizeof(t->line) - 1) {
         t->line[t->len++] = (char)key;
         term_putc(t, (char)key);
     }
+}
+
+static void on_resize(window_t *w)
+{
+    term_t *t = w->data;
+    int cx, cy, cw, ch;
+    wm_content_rect(w, &cx, &cy, &cw, &ch);
+    int nc = (cw - 2 * PAD) / 8;
+    int nr = (ch - 2 * PAD) / 16;
+    if (nc < 8) nc = 8;
+    if (nr < 2) nr = 2;
+    if (nc == t->cols && nr == t->rows)
+        return;
+    char *ng = kmalloc(nc * nr);
+    if (!ng)
+        return;
+    memset(ng, ' ', nc * nr);
+    int copy_r = nr < t->rows ? nr : t->rows;
+    int copy_c = nc < t->cols ? nc : t->cols;
+    for (int r = 0; r < copy_r; r++)
+        memcpy(ng + r * nc, t->grid + r * t->cols, copy_c);
+    kfree(t->grid);
+    t->grid = ng;
+    t->cols = nc;
+    t->rows = nr;
+    if (t->cr >= nr) t->cr = nr - 1;
+    if (t->cc >= nc) t->cc = nc - 1;
 }
 
 static void on_close(window_t *w)
@@ -164,6 +201,7 @@ void app_terminal(void)
     w->on_draw = on_draw;
     w->on_key = on_key;
     w->on_close = on_close;
+    w->on_resize = on_resize;
     term_win = w;
 
     term_print(t, "Glass 67 terminal -- type 'help' for commands\n\n");

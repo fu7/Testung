@@ -160,6 +160,25 @@ void gfx_blit(int x, int y, int w, int h, const u32 *src, int src_stride)
                src + (sy + j) * src_stride + sx, w * 4);
 }
 
+void gfx_blit_scaled(int dx, int dy, int dw, int dh,
+                     const u32 *src, int sw, int sh)
+{
+    if (dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0)
+        return;
+    for (int j = 0; j < dh; j++) {
+        int yy = dy + j;
+        if (yy < cy0 || yy >= cy1)
+            continue;
+        const u32 *srow = src + (j * sh / dh) * sw;
+        u32 *drow = back + yy * W;
+        for (int i = 0; i < dw; i++) {
+            int xx = dx + i;
+            if (xx >= cx0 && xx < cx1)
+                drow[xx] = srow[i * sw / dw];
+        }
+    }
+}
+
 void gfx_char(int x, int y, char ch, u32 c)
 {
     if (ch < 32 || ch > 126)
