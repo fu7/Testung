@@ -4,6 +4,8 @@
 #include "vga.h"
 #include "gfx.h"
 #include "string.h"
+#include "task.h"
+#include "syscall.h"
 
 struct idt_entry {
     u16 base_low;
@@ -29,6 +31,7 @@ ISR(0)  ISR(1)  ISR(2)  ISR(3)  ISR(4)  ISR(5)  ISR(6)  ISR(7)
 ISR(8)  ISR(9)  ISR(10) ISR(11) ISR(12) ISR(13) ISR(14) ISR(15)
 ISR(16) ISR(17) ISR(18) ISR(19) ISR(20) ISR(21) ISR(22) ISR(23)
 ISR(24) ISR(25) ISR(26) ISR(27) ISR(28) ISR(29) ISR(30) ISR(31)
+ISR(48) ISR(128)
 #define IRQ(n) extern void irq##n(void);
 IRQ(0)  IRQ(1)  IRQ(2)  IRQ(3)  IRQ(4)  IRQ(5)  IRQ(6)  IRQ(7)
 IRQ(8)  IRQ(9)  IRQ(10) IRQ(11) IRQ(12) IRQ(13) IRQ(14) IRQ(15)
@@ -44,13 +47,18 @@ static const char *exception_names[32] = {
     "Reserved", "Reserved", "Reserved", "Reserved",
 };
 
-static void idt_set(int n, u32 base)
+static void idt_set_dpl(int n, u32 base, u8 flags)
 {
     idt[n].base_low  = base & 0xFFFF;
     idt[n].base_high = (base >> 16) & 0xFFFF;
     idt[n].sel       = 0x08;
     idt[n].zero      = 0;
-    idt[n].flags     = 0x8E;            /* present, ring0, 32-bit interrupt gate */
+    idt[n].flags     = flags;
+}
+
+static void idt_set(int n, u32 base)
+{
+    idt_set_dpl(n, base, 0x8E);         /* present, ring0, 32-bit interrupt gate */
 }
 
 static void pic_remap(void)
@@ -81,6 +89,8 @@ void idt_init(void)
     Q(0)  Q(1)  Q(2)  Q(3)  Q(4)  Q(5)  Q(6)  Q(7)
     Q(8)  Q(9)  Q(10) Q(11) Q(12) Q(13) Q(14) Q(15)
 #undef Q
+    idt_set(48, (u32)isr48);                  /* kernel yield */
+    idt_set_dpl(128, (u32)isr128, 0xEE);      /* syscall, callable from ring 3 */
 
     pic_remap();
 
@@ -119,8 +129,16 @@ void panic(const char *msg, regs_t *r)
         hlt();
 }
 
-void isr_dispatch(regs_t *r)
+u32 isr_dispatch(regs_t *r)
 {
+    if (r->int_no == 128) {                  /* syscall */
+        if (syscall_handle(r))
+            return schedule((u32)r);
+        return (u32)r;
+    }
+    if (r->int_no == 48)                     /* voluntary yield */
+        return schedule((u32)r);
+
     if (r->int_no >= 32 && r->int_no < 48) {
         int irq = r->int_no - 32;
         if (irq_handlers[irq])
@@ -128,8 +146,18 @@ void isr_dispatch(regs_t *r)
         if (irq >= 8)
             outb(0xA0, 0x20);
         outb(0x20, 0x20);
-        return;
+        if (irq == 0)                        /* timer: preempt */
+            return schedule((u32)r);
+        return (u32)r;
     }
-    if (r->int_no < 32)
+    if (r->int_no < 32) {
+        if ((r->cs & 3) == 3) {              /* fault in ring 3: kill the task */
+            kprintf("\nuser task killed: %s (eip=%p err=0x%x)\n",
+                    exception_names[r->int_no], r->eip, r->err_code);
+            task_kill(task_current_id());
+            return schedule((u32)r);
+        }
         panic(exception_names[r->int_no], r);
+    }
+    return (u32)r;
 }

@@ -14,3 +14,17 @@ static inline void io_wait(void) { outb(0x80, 0); }
 static inline void cli(void) { __asm__ volatile("cli"); }
 static inline void sti(void) { __asm__ volatile("sti"); }
 static inline void hlt(void) { __asm__ volatile("hlt"); }
+
+/* interrupt-safe critical sections */
+static inline u32 irq_save(void)
+{
+    u32 f;
+    __asm__ volatile("pushf; pop %0; cli" : "=r"(f));
+    return f;
+}
+
+static inline void irq_restore(u32 f)
+{
+    if (f & 0x200)
+        sti();
+}

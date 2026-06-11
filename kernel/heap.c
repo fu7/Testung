@@ -2,6 +2,7 @@
 #include "pmm.h"
 #include "string.h"
 #include "console.h"
+#include "io.h"
 
 #define HEAP_FRAMES 8192              /* 32 MiB (1080p backbuffer + wallpaper live here) */
 #define ALIGN_UP(x, a) (((x) + (a) - 1) & ~((a) - 1))
@@ -42,7 +43,7 @@ static void coalesce(void)
     }
 }
 
-void *kmalloc(size_t size)
+static void *kmalloc_u(size_t size)
 {
     if (size == 0)
         return NULL;
@@ -65,7 +66,7 @@ void *kmalloc(size_t size)
     return NULL;
 }
 
-void kfree(void *ptr)
+static void kfree_u(void *ptr)
 {
     if (!ptr)
         return;
@@ -74,22 +75,46 @@ void kfree(void *ptr)
     coalesce();
 }
 
-void *krealloc(void *ptr, size_t size)
+static void *krealloc_u(void *ptr, size_t size)
 {
     if (!ptr)
-        return kmalloc(size);
+        return kmalloc_u(size);
     if (size == 0) {
-        kfree(ptr);
+        kfree_u(ptr);
         return NULL;
     }
     block_t *b = (block_t *)((u8 *)ptr - sizeof(block_t));
     if (b->size >= size)
         return ptr;
-    void *p = kmalloc(size);
+    void *p = kmalloc_u(size);
     if (!p)
         return NULL;
     memcpy(p, ptr, b->size);
-    kfree(ptr);
+    kfree_u(ptr);
+    return p;
+}
+
+/* public, interrupt-safe entry points (tasks may allocate concurrently) */
+void *kmalloc(size_t size)
+{
+    u32 f = irq_save();
+    void *p = kmalloc_u(size);
+    irq_restore(f);
+    return p;
+}
+
+void kfree(void *ptr)
+{
+    u32 f = irq_save();
+    kfree_u(ptr);
+    irq_restore(f);
+}
+
+void *krealloc(void *ptr, size_t size)
+{
+    u32 f = irq_save();
+    void *p = krealloc_u(ptr, size);
+    irq_restore(f);
     return p;
 }
 

@@ -7,6 +7,7 @@
 #include "heap.h"
 #include "pmm.h"
 #include "timer.h"
+#include "task.h"
 
 #define ROW_H 30
 #define HDR_H 34
@@ -24,7 +25,8 @@ static void on_draw(window_t *w, int cx, int cy)
     ksprintf(buf, "%d open", wm_count);
     gfx_text(cx + cw - 12 - gfx_text_w(buf), cy + 10, buf, TH->text_dim);
 
-    for (int i = 0; i < wm_count; i++) {
+    int win_rows = wm_count < 6 ? wm_count : 6;
+    for (int i = 0; i < win_rows; i++) {
         window_t *t = wm_order[wm_count - 1 - i];   /* topmost first */
         int ry = cy + HDR_H + i * ROW_H;
         if (ry + ROW_H > cy + ch - 50)
@@ -39,6 +41,27 @@ static void on_draw(window_t *w, int cx, int cy)
                          TH->close_hover);
         gfx_text(cx + cw - 64 + (48 - gfx_text_w("End")) / 2, ry + 6, "End",
                  RGB(255, 255, 255));
+    }
+
+    /* tasks section */
+    static const char *states[] = { "ready", "sleeping", "zombie" };
+    int ty = cy + HDR_H + win_rows * ROW_H + 10;
+    gfx_text(cx + 12, ty, "Tasks (kernel scheduler)", TH->text);
+    ty += 24;
+    int tn = task_count();
+    for (int i = 0; i < tn && ty + 22 < cy + ch - 30; i++) {
+        task_t *t = task_at(i);
+        if (!t)
+            break;
+        ksprintf(buf, "%d", t->id);
+        gfx_text(cx + 16, ty, buf, TH->text_dim);
+        gfx_text(cx + 48, ty, t->name, TH->text);
+        gfx_text(cx + 210, ty, states[t->state], TH->text_dim);
+        if (t->user)
+            gfx_text(cx + 300, ty, "ring3", theme_accent);
+        ksprintf(buf, "%u ticks", t->ticks_run);
+        gfx_text(cx + cw - 16 - gfx_text_w(buf), ty, buf, TH->text_dim);
+        ty += 22;
     }
 
     u32 s = timer_uptime_seconds();

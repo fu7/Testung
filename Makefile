@@ -10,8 +10,13 @@ LDFLAGS := -m elf_i386 -T linker.ld -nostdlib
 
 KERNEL_C   := $(wildcard kernel/*.c)
 KERNEL_H   := $(wildcard kernel/*.h)
+USER_PROGS := hello count
+USER_BLOBS := $(patsubst %,build/%_blob.o,$(USER_PROGS))
 KERNEL_OBJ := build/entry.o build/interrupts.o \
-              $(patsubst kernel/%.c,build/%.o,$(KERNEL_C))
+              $(patsubst kernel/%.c,build/%.o,$(KERNEL_C)) $(USER_BLOBS)
+
+USER_CFLAGS := -m32 -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
+               -fno-builtin -nostdlib -mgeneral-regs-only -O2 -Wall
 
 # disk layout: 1 boot sector + 8 stage-2 sectors + 512 kernel sectors
 KERNEL_MAX := 262144
@@ -37,6 +42,19 @@ build/interrupts.o: kernel/interrupts.asm | build
 
 build/%.o: kernel/%.c $(KERNEL_H) | build
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# ---- user programs (ring 3 ELF binaries embedded into the kernel) ----
+build/crt0.o: userland/crt0.asm | build
+	$(ASM) -f elf32 $< -o $@
+
+build/user_%.o: userland/%.c userland/syscall.h | build
+	$(CC) $(USER_CFLAGS) -c $< -o $@
+
+build/%.elf: build/crt0.o build/user_%.o userland/user.ld
+	$(LD) -m elf_i386 -T userland/user.ld -o $@ build/crt0.o build/user_$*.o
+
+build/%_blob.o: build/%.elf
+	cd build && $(OBJCOPY) -I binary -O elf32-i386 -B i386 $*.elf $*_blob.o
 
 build/kernel.elf: linker.ld $(KERNEL_OBJ)
 	$(LD) $(LDFLAGS) -o $@ $(KERNEL_OBJ)

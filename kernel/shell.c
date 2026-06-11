@@ -12,6 +12,8 @@
 #include "io.h"
 #include "power.h"
 #include "notify.h"
+#include "task.h"
+#include "exec.h"
 
 #define LINE_MAX 256
 #define ARG_MAX  16
@@ -119,6 +121,33 @@ static void cpuid(u32 leaf, u32 *a, u32 *b, u32 *c, u32 *d)
 
 /* ---------- commands ---------- */
 
+static void demo_thread(void)
+{
+    for (int i = 1; i <= 3; i++) {
+        task_sleep_ms(2000);
+        char b[48];
+        ksprintf(b, "background ping %d/3", i);
+        notify("Thread", b);
+    }
+}
+
+static void cmd_ps(void)
+{
+    static const char *states[] = { "ready", "sleeping", "zombie" };
+    kprint(" id  name             state     cpu-ticks\n");
+    int n = task_count();
+    for (int i = 0; i < n; i++) {
+        task_t *t = task_at(i);
+        if (!t)
+            break;
+        kprintf(" %2d  %s", t->id, t->name);
+        for (int p = strlen(t->name); p < 17; p++)
+            putch(' ');
+        kprintf("%s%s  %u\n", states[t->state], t->user ? " (user)" : "",
+                t->ticks_run);
+    }
+}
+
 static void cmd_help(void)
 {
     kprint(
@@ -149,6 +178,10 @@ static void cmd_help(void)
         "  hexdump <file>    hex view of a file\n"
         "  write <f> <text>  overwrite file with text\n"
         "  append <f> <text> append text to file\n"
+        "  exec <path>       run an ELF program in ring 3 (try /bin/hello)\n"
+        "  ps                list tasks\n"
+        "  spawn             start a demo background thread\n"
+        "  kill <id>         kill a task\n"
         "  panic             test the kernel panic screen\n"
         "  reboot            reboot the machine\n"
         "  shutdown          power off the VM\n");
@@ -502,6 +535,33 @@ void shell_execute(char *line)
     else if (strcmp(cmd, "mkdir") == 0)    cmd_mkdir(argc, argv);
     else if (strcmp(cmd, "touch") == 0)    cmd_touch(argc, argv);
     else if (strcmp(cmd, "rm") == 0)       cmd_rm(argc, argv);
+    else if (strcmp(cmd, "exec") == 0) {
+        if (argc < 2) {
+            kprint("usage: exec <path>   (try: exec /bin/hello)\n");
+        } else {
+            int rc = exec_file(argv[1]);
+            if (rc == -2)
+                kprintf("exec: %s: not found\n", argv[1]);
+            else if (rc == -4)
+                kprintf("exec: %s: not a valid ELF executable\n", argv[1]);
+            else if (rc == -3)
+                kprint("exec: out of memory\n");
+            else
+                kprintf("[%s exited with code %d]\n", argv[1], rc);
+        }
+    }
+    else if (strcmp(cmd, "ps") == 0)       cmd_ps();
+    else if (strcmp(cmd, "spawn") == 0) {
+        task_t *t = task_create("demo", demo_thread);
+        if (t)
+            kprintf("spawned kernel thread %d (3 pings, 2 s apart)\n", t->id);
+    }
+    else if (strcmp(cmd, "kill") == 0) {
+        if (argc < 2 || task_kill(atoi(argv[1])) != 0)
+            kprint("kill: bad task id\n");
+        else
+            kprint("killed\n");
+    }
     else if (strcmp(cmd, "panic") == 0)    panic("user-requested test panic", NULL);
     else if (strcmp(cmd, "reboot") == 0)   power_reboot();
     else if (strcmp(cmd, "shutdown") == 0) power_shutdown();

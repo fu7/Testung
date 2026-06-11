@@ -16,6 +16,7 @@
 #include "bootinfo.h"
 #include "gfx.h"
 #include "gui.h"
+#include "task.h"
 
 static void step(const char *what)
 {
@@ -25,6 +26,16 @@ static void step(const char *what)
     kprint("ok");
     vga_set_color(VGA_LIGHT_GREY, VGA_BLACK);
     kprintf("] %s\n", what);
+}
+
+extern u8 _binary_hello_elf_start[], _binary_hello_elf_end[];
+extern u8 _binary_count_elf_start[], _binary_count_elf_end[];
+
+static void install_bin(const char *path, u8 *start, u8 *end)
+{
+    fs_node_t *f = fs_create(path, FS_FILE);
+    if (f)
+        fs_write(f, (char *)start, end - start, false);
 }
 
 static void fs_populate(void)
@@ -52,6 +63,10 @@ static void fs_populate(void)
             "  write /home/vali/note.txt hello world\n";
         fs_write(f, txt, strlen(txt), false);
     }
+
+    fs_create("/bin", FS_DIR);
+    install_bin("/bin/hello", _binary_hello_elf_start, _binary_hello_elf_end);
+    install_bin("/bin/count", _binary_count_elf_start, _binary_count_elf_end);
 
     f = fs_create("/home/vali/welcome.txt", FS_FILE);
     if (f) {
@@ -89,6 +104,7 @@ void kmain(void)
     heap_init();        step("kernel heap (16 MiB)");
     fs_init();
     fs_populate();      step("RAM filesystem mounted at /");
+    task_init();        step("scheduler online (preemptive, 100 Hz slices)");
 
     sti();
     step("interrupts enabled");

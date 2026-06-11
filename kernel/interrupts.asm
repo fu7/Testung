@@ -58,6 +58,8 @@ ISR_NOERR 28
 ISR_NOERR 29
 ISR_NOERR 30
 ISR_NOERR 31
+ISR_NOERR 48                ; yield
+ISR_NOERR 128               ; syscall
 
 IRQ 0,  32
 IRQ 1,  33
@@ -76,6 +78,8 @@ IRQ 13, 45
 IRQ 14, 46
 IRQ 15, 47
 
+; isr_dispatch returns the ESP to resume with -- usually its argument, but a
+; different task's saved frame when the scheduler decides to switch.
 isr_common:
     pusha
     mov ax, ds
@@ -87,7 +91,7 @@ isr_common:
     mov gs, ax
     push esp
     call isr_dispatch
-    add esp, 4
+    mov esp, eax
     pop eax
     mov ds, ax
     mov es, ax

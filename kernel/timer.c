@@ -1,6 +1,7 @@
 #include "timer.h"
 #include "idt.h"
 #include "io.h"
+#include "task.h"
 
 static volatile u32 ticks;
 
@@ -24,6 +25,10 @@ u32 timer_uptime_seconds(void) { return ticks / TIMER_HZ; }
 
 void sleep_ms(u32 ms)
 {
+    if (task_started) {
+        task_sleep_ms(ms);
+        return;
+    }
     u32 target = ticks + (ms * TIMER_HZ + 999) / 1000;
     while (ticks < target)
         hlt();
