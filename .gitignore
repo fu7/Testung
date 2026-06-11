@@ -1,0 +1,9 @@
+build/
+*.o
+*.bin
+*.elf
+*.img
+*.vdi
+*.vmdk
+*.vhd
+serial.log
