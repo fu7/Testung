@@ -7,3 +7,6 @@ build/
 *.vmdk
 *.vhd
 serial.log
+
+# pre-built VM images are allowed in release/
+!release/*
