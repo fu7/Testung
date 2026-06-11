@@ -3,7 +3,7 @@
 #include "string.h"
 #include "console.h"
 
-#define HEAP_FRAMES 2048              /* 8 MiB */
+#define HEAP_FRAMES 4096              /* 16 MiB (backbuffer + wallpaper live here) */
 #define ALIGN_UP(x, a) (((x) + (a) - 1) & ~((a) - 1))
 #define MIN_SPLIT 16
 

@@ -1,40 +1,70 @@
-# ValiOS
+# Glass 67
 
-A complete 32-bit x86 operating system written from scratch — no GRUB, no libc,
-no external dependencies. It boots from its own 512-byte bootloader straight
-into a protected-mode kernel with an interactive shell.
+A complete 32-bit x86 operating system with a Windows 11-style desktop,
+written entirely from scratch — no GRUB, no libc, no external dependencies.
+It boots from its own bootloader into a VESA framebuffer and runs a
+compositing GUI with windows, a taskbar, a start menu and six apps.
 
-![ValiOS booting](docs/screenshot.png)
+![Glass 67 desktop](docs/desktop-dark.png)
 
-## What's inside
+## The desktop
+
+- **Compositing window manager** — rounded windows with soft shadows, accent
+  borders, dragging, focus, minimize/close, hover states, z-ordering
+- **Taskbar** (left-aligned) — start button, pinned apps with running
+  indicators, theme toggle, live clock
+- **Start menu** — pinned app grid, user area, reboot/shutdown buttons
+- **Dark & light themes** with six accent colors, switchable at runtime
+  (Settings app or the sun/moon button in the taskbar)
+- **Boot-time resolution menu** — 800x600 / 1024x768 / 1280x720 / text mode
+
+| | |
+|---|---|
+| ![Start menu](docs/start-menu.png) | ![Light theme](docs/settings-light.png) |
+
+### Apps
+
+| App | What it does |
+|---|---|
+| **Terminal** | The full Glass 67 shell (~30 commands) in a window |
+| **Files** | Browse the RAM filesystem, create/delete, double-click to open |
+| **Notepad** | Edit and save files, cursor keys, click-to-position, Open/Save |
+| **Paint** | Freehand drawing, 10 colors, 3 brush sizes |
+| **System Monitor** | Live RAM/heap bars and a heap-usage sparkline |
+| **Settings** | Theme, accent color, display info, about |
+
+![Paint](docs/paint.png)
+
+## Under the hood
 
 | Component | Description |
 |---|---|
-| `boot/boot.asm` | Custom MBR bootloader: collects the BIOS E820 memory map, enables the A20 line, loads the kernel from disk via INT 13h extensions, sets up a GDT and jumps to 32-bit protected mode |
-| `kernel/entry.asm` | Kernel entry stub: zeroes BSS, sets up the stack, calls `kmain` |
-| `kernel/gdt.c` | Flat ring-0 segmentation |
-| `kernel/idt.c` | Full IDT: 32 CPU exception handlers with a register-dump panic screen, remapped 8259 PICs, IRQ dispatch |
-| `kernel/timer.c` | PIT at 100 Hz, uptime, sleep, PC-speaker beep |
-| `kernel/keyboard.c` | Interrupt-driven PS/2 keyboard driver (US layout, shift/caps, arrow keys) |
-| `kernel/vga.c` | 80x25 VGA text console: 16 colors, scrolling, hardware cursor |
-| `kernel/serial.c` | COM1 UART at 115200 — the whole console is mirrored to serial, and the shell accepts serial input too |
-| `kernel/pmm.c` | Physical memory manager: bitmap allocator over the BIOS E820 map |
-| `kernel/paging.c` | Paging enabled with 4 MiB PSE pages (identity map, first 128 MiB) |
-| `kernel/heap.c` | Kernel heap: first-fit free-list `kmalloc`/`kfree`/`krealloc` with block splitting and coalescing |
-| `kernel/fs.c` | Hierarchical in-RAM filesystem (directories, files, paths with `.`/`..`) |
-| `kernel/pci.c` | PCI bus scanner |
-| `kernel/rtc.c` | CMOS real-time clock (BCD + 12h handling) |
-| `kernel/shell.c` | Interactive shell: ~30 commands, line editing, command history (arrow keys) |
+| `boot/stage1.asm` | 512-byte MBR: loads stage 2 |
+| `boot/stage2.asm` | E820 memory map, A20, resolution menu, VBE mode-set (32-bpp linear framebuffer), kernel loading, protected-mode switch |
+| `kernel/gfx.c` | Double-buffered renderer: alpha blending, rounded rects, blits, 8x16 Terminus font |
+| `kernel/wm.c` | Window manager (chrome, hit-testing, z-order) |
+| `kernel/gui.c` | Desktop shell: wallpaper with bloom, taskbar, start menu, cursor, event loop |
+| `kernel/mouse.c` | Interrupt-driven PS/2 mouse driver |
+| `kernel/keyboard.c` | Interrupt-driven PS/2 keyboard (US layout, arrows) |
+| `kernel/idt.c` | Exceptions with panic screen, remapped PICs, IRQ dispatch |
+| `kernel/pmm.c` / `paging.c` / `heap.c` | E820 bitmap allocator, PSE paging (+framebuffer mapping), first-fit heap |
+| `kernel/fs.c` | Hierarchical in-RAM filesystem |
+| `kernel/shell.c` | The text shell, also embedded in the Terminal app |
+| `kernel/serial.c` | COM1 console mirror (and full text-mode shell over serial) |
+
+If the chosen VBE mode is unavailable, stage 2 falls back through
+1024x768 → 800x600 → text mode; the kernel then runs the classic VGA text
+shell, so the OS works even without VESA support.
 
 ## Building
 
-Requirements: `nasm`, `gcc` (with 32-bit codegen), `binutils`, `make`.
-Optional: `qemu-system-i386` to run it, `qemu-img` to convert images.
+Requirements: `nasm`, `gcc` (32-bit codegen), `binutils`, `make`.
+Optional: `qemu-system-i386`, `qemu-img`, `python3` (font regeneration).
 
 ```sh
-make            # build/valios.img  (raw disk image, boots anywhere)
+make            # build/glass67.img (raw disk image)
 make run        # boot it in a QEMU window
-make run-serial # headless QEMU, shell on your terminal via serial
+make run-serial # headless; press 4 at the menu for the serial text shell
 ```
 
 ## Running in a virtual machine
@@ -42,65 +72,39 @@ make run-serial # headless QEMU, shell on your terminal via serial
 **QEMU**
 
 ```sh
-qemu-system-i386 -m 128 -drive format=raw,file=build/valios.img
+qemu-system-i386 -m 128 -drive format=raw,file=build/glass67.img
 ```
 
-**VirtualBox**
+**VirtualBox** — `make vdi`, attach `build/glass67.vdi` as an IDE disk on an
+*Other/Unknown* VM.
 
-```sh
-make vdi        # build/valios.vdi
-```
+**VMware** — `make vmdk`, attach as an IDE disk.
 
-Create a new VM (type *Other/Unknown*), attach `build/valios.vdi` as an IDE
-hard disk, and boot.
+**Hyper-V** — `make vhd`, Generation 1 VM, IDE disk.
 
-**VMware**
-
-```sh
-make vmdk       # build/valios.vmdk
-```
-
-Attach `build/valios.vmdk` as an IDE disk on a new VM.
-
-**Hyper-V**
-
-```sh
-make vhd        # build/valios.vhd  (Generation 1 VM, IDE disk)
-```
-
-## Try it
-
-```
-vali@valios:/$ help
-vali@valios:/$ mkdir /home/vali/docs
-vali@valios:/$ write /home/vali/docs/note.txt hello world
-vali@valios:/$ tree /
-vali@valios:/$ lspci
-vali@valios:/$ cpu
-vali@valios:/$ mem
-vali@valios:/$ color yellow blue
-vali@valios:/$ shutdown
-```
-
-The RAM filesystem resets on every boot — it lives entirely in memory.
+At the boot menu, press 1-3 to pick a resolution (default 1024x768 after 3 s)
+or 4 for the text console.
 
 ## How it boots
 
-1. The BIOS loads sector 0 (`boot.bin`) to `0x7C00`.
-2. The bootloader queries the E820 memory map (stashed at `0x8000` for the
-   kernel), enables A20, and reads 512 sectors of kernel to `0x10000` using
-   LBA disk reads.
-3. It loads a flat GDT, sets `CR0.PE`, and far-jumps into 32-bit code, which
-   jumps to the kernel entry at `0x10000`.
-4. `kmain` brings up the GDT/IDT, PIC, PIT, keyboard, physical memory
-   manager, paging, heap, and RAM filesystem, then enables interrupts and
-   starts the shell.
+1. BIOS loads stage 1 (sector 0) at `0x7C00`; stage 1 loads stage 2
+   (sectors 1-8) at `0x7E00`.
+2. Stage 2 collects the E820 memory map (stored at `0x9000`), enables A20,
+   shows the resolution menu, walks the VBE mode list to find a matching
+   32-bpp linear-framebuffer mode and sets it, then writes boot info to
+   `0x9800`.
+3. Stage 2 loads the kernel (sectors 9+, up to 256 KiB) at `0x10000`,
+   installs a flat GDT and far-jumps into protected mode.
+4. `kmain` brings up GDT/IDT, PIC, PIT, keyboard, mouse, the physical
+   memory manager, paging (identity map + framebuffer), the heap and the
+   RAM filesystem, then starts the GUI (or the text shell in text mode).
 
 ## Layout
 
 ```
-boot/        stage-1 bootloader (NASM)
-kernel/      kernel sources (C + NASM stubs)
+boot/        two-stage bootloader (NASM)
+kernel/      kernel + GUI + apps (C, NASM stubs)
+tools/       mkfont.py: PSF console font -> kernel/font.h
 linker.ld    links the kernel as a flat binary at 0x10000
-Makefile     builds build/valios.img (513 sectors: MBR + kernel)
+Makefile     builds build/glass67.img (521 sectors)
 ```

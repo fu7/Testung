@@ -12,3 +12,9 @@ void putch(char c);                 /* write to VGA + mirror to serial */
 void kprint(const char *s);
 void kprintf(const char *fmt, ...);
 int  console_getc(void);            /* blocking; polls keyboard + serial */
+
+/* Route putch into a capture function instead of the VGA console
+   (used by the GUI terminal). Serial mirroring stays on. Pass NULL to unhook. */
+void console_set_hook(void (*fn)(char));
+/* Disable VGA text output entirely (graphics modes). */
+void console_disable_vga(void);

@@ -94,3 +94,77 @@ int atoi(const char *s)
         v = v * 10 + (*s++ - '0');
     return neg ? -v : v;
 }
+
+static char *emit_uint(char *p, u32 v, u32 base, int width, char pad)
+{
+    char tmp[16];
+    int n = 0;
+    if (v == 0)
+        tmp[n++] = '0';
+    while (v) {
+        u32 d = v % base;
+        tmp[n++] = d < 10 ? '0' + d : 'a' + d - 10;
+        v /= base;
+    }
+    while (n < width && n < 16)
+        tmp[n++] = pad;
+    while (n--)
+        *p++ = tmp[n];
+    return p;
+}
+
+int ksprintf(char *out, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    char *p = out;
+
+    for (; *fmt; fmt++) {
+        if (*fmt != '%') {
+            *p++ = *fmt;
+            continue;
+        }
+        fmt++;
+        char pad = ' ';
+        int width = 0;
+        if (*fmt == '0') { pad = '0'; fmt++; }
+        while (*fmt >= '0' && *fmt <= '9')
+            width = width * 10 + (*fmt++ - '0');
+
+        switch (*fmt) {
+        case 'c':
+            *p++ = (char)va_arg(ap, int);
+            break;
+        case 's': {
+            const char *s = va_arg(ap, const char *);
+            if (!s) s = "(null)";
+            while (*s) *p++ = *s++;
+            break;
+        }
+        case 'd': {
+            i32 v = va_arg(ap, i32);
+            if (v < 0) { *p++ = '-'; v = -v; }
+            p = emit_uint(p, (u32)v, 10, width, pad);
+            break;
+        }
+        case 'u':
+            p = emit_uint(p, va_arg(ap, u32), 10, width, pad);
+            break;
+        case 'x':
+            p = emit_uint(p, va_arg(ap, u32), 16, width, pad);
+            break;
+        case '%':
+            *p++ = '%';
+            break;
+        default:
+            *p++ = '%';
+            if (*fmt) *p++ = *fmt;
+            break;
+        }
+        if (!*fmt)
+            break;
+    }
+    va_end(ap);
+    *p = 0;
+    return p - out;
+}

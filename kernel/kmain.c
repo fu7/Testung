@@ -13,6 +13,9 @@
 #include "fs.h"
 #include "string.h"
 #include "shell.h"
+#include "bootinfo.h"
+#include "gfx.h"
+#include "gui.h"
 
 static void step(const char *what)
 {
@@ -33,30 +36,46 @@ static void fs_populate(void)
     fs_node_t *f = fs_create("/etc/motd", FS_FILE);
     if (f) {
         const char *motd =
-            "Welcome to ValiOS!\n"
-            "This whole OS -- bootloader, kernel, drivers, this file system --\n"
-            "was built from scratch. Type 'help' to see what it can do.\n";
+            "Welcome to Glass 67!\n"
+            "Bootloader, kernel, drivers, GUI and this file system were all\n"
+            "built from scratch. Type 'help' to see what the shell can do.\n";
         fs_write(f, motd, strlen(motd), false);
     }
 
     f = fs_create("/README.txt", FS_FILE);
     if (f) {
         const char *txt =
-            "ValiOS 1.0 RAM filesystem.\n"
+            "Glass 67 RAM filesystem.\n"
             "Files live in memory and reset on reboot.\n"
-            "Try: write /home/vali/note.txt hello world\n";
+            "Open this file in Notepad, or try the terminal:\n"
+            "  write /home/vali/note.txt hello world\n";
+        fs_write(f, txt, strlen(txt), false);
+    }
+
+    f = fs_create("/home/vali/welcome.txt", FS_FILE);
+    if (f) {
+        const char *txt =
+            "Hi vali!\n\n"
+            "This file is editable: open it in Notepad (double-click it in\n"
+            "Files), change something, and press Save.\n";
         fs_write(f, txt, strlen(txt), false);
     }
 }
 
 void kmain(void)
 {
+    bool gui = bootinfo_gui();
+
     serial_init();
+    if (gui)
+        console_disable_vga();
+
     vga_set_color(VGA_LIGHT_GREY, VGA_BLACK);
-    vga_clear();
+    if (!gui)
+        vga_clear();
 
     vga_set_color(VGA_LIGHT_CYAN, VGA_BLACK);
-    kprint("\n  ValiOS 1.0 booting...\n\n");
+    kprint("\n  Glass 67 booting...\n\n");
     vga_set_color(VGA_LIGHT_GREY, VGA_BLACK);
 
     gdt_init();         step("GDT installed (flat ring-0 segments)");
@@ -64,8 +83,9 @@ void kmain(void)
     timer_init();       step("PIT timer at 100 Hz");
     kbd_init();         step("PS/2 keyboard driver");
     pmm_init();         step("physical memory manager (E820 bitmap)");
-    paging_init();      step("paging enabled (identity map, 4 MiB pages)");
-    heap_init();        step("kernel heap (8 MiB)");
+    paging_init(gui ? BOOTINFO->fb : 0);
+                        step("paging enabled (identity map + framebuffer)");
+    heap_init();        step("kernel heap (16 MiB)");
     fs_init();
     fs_populate();      step("RAM filesystem mounted at /");
 
@@ -74,6 +94,15 @@ void kmain(void)
 
     kprintf("\n  RAM: %u MiB usable  |  serial console on COM1\n",
             (u32)(pmm_ram_bytes() / (1024 * 1024)));
+
+    if (gui) {
+        kprintf("  display: %ux%ux32 linear framebuffer at %p\n",
+                BOOTINFO->width, BOOTINFO->height, BOOTINFO->fb);
+        gfx_init();
+        if (gfx_active())
+            gui_run();
+        kprint("  gfx init failed; falling back to text shell\n");
+    }
 
     fs_node_t *motd = fs_resolve("/etc/motd");
     if (motd) {

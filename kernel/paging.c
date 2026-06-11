@@ -3,11 +3,17 @@
 
 static u32 page_dir[1024] __attribute__((aligned(4096)));
 
-void paging_init(void)
+void paging_init(u32 fb_addr)
 {
     /* 4 MiB pages via PSE: present | writable | page size */
     for (u32 i = 0; i < PMM_LIMIT / (4 * 1024 * 1024); i++)
         page_dir[i] = (i << 22) | 0x83;
+
+    if (fb_addr) {
+        u32 first = fb_addr >> 22;
+        for (u32 i = first; i < first + 4 && i < 1024; i++)
+            page_dir[i] = (i << 22) | 0x83;
+    }
 
     u32 cr;
     __asm__ volatile("mov %%cr4, %0" : "=r"(cr));

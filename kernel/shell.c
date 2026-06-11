@@ -10,6 +10,7 @@
 #include "fs.h"
 #include "pci.h"
 #include "io.h"
+#include "power.h"
 
 #define LINE_MAX 256
 #define ARG_MAX  16
@@ -120,7 +121,7 @@ static void cpuid(u32 leaf, u32 *a, u32 *b, u32 *c, u32 *d)
 static void cmd_help(void)
 {
     kprint(
-        "ValiOS shell commands:\n"
+        "Glass 67 shell commands:\n"
         "  help              this text\n"
         "  about             OS info and banner\n"
         "  clear             clear the screen\n"
@@ -157,20 +158,20 @@ static void cmd_banner(void)
     u8 old = vga_get_color();
     vga_set_color(VGA_LIGHT_CYAN, VGA_BLACK);
     kprint(
-        " __     __    _ _  ___  ____  \n"
-        " \\ \\   / /_ _| (_)/ _ \\/ ___| \n"
-        "  \\ \\ / / _` | | | | | \\___ \\ \n"
-        "   \\ V / (_| | | | |_| |___) |\n"
-        "    \\_/ \\__,_|_|_|\\___/|____/ \n");
+        "   ____ _                  __    _____\n"
+        "  / ___| | __ _ ___ ___   / /_  |___  |\n"
+        " | |  _| |/ _` / __/ __| | '_ \\    / /\n"
+        " | |_| | | (_| \\__ \\__ \\ | (_) |  / /\n"
+        "  \\____|_|\\__,_|___/___/  \\___/  /_/\n");
     vga_set_raw_color(old);
-    kprint("\n  ValiOS 1.0 -- a 32-bit hobby operating system built from scratch\n"
+    kprint("\n  Glass 67 -- a 32-bit operating system built from scratch\n"
            "  bootloader + kernel + drivers + ramfs + shell, zero dependencies\n\n");
 }
 
 static void cmd_about(void)
 {
     cmd_banner();
-    kprintf("  Kernel:    valios 1.0 (i386, protected mode, PSE paging)\n");
+    kprintf("  Kernel:    glass67 2.0 (i386, protected mode, PSE paging)\n");
     kprintf("  RAM:       %u MiB detected\n", (u32)(pmm_ram_bytes() / (1024 * 1024)));
     kprintf("  Uptime:    %u s\n", timer_uptime_seconds());
     kprintf("  Console:   VGA text 80x25 + COM1 serial mirror\n\n");
@@ -446,36 +447,10 @@ static void cmd_rm(int argc, char **argv)
         kprint("rm: cannot remove current directory\n");
 }
 
-/* ---------- power ---------- */
-
-static void cmd_reboot(void)
-{
-    kprint("rebooting...\n");
-    sleep_ms(100);
-    u8 t = 0x02;
-    while (t & 0x02)
-        t = inb(0x64);
-    outb(0x64, 0xFE);                    /* 8042 CPU reset pulse */
-    for (;;)
-        hlt();
-}
-
-static void cmd_shutdown(void)
-{
-    kprint("powering off...\n");
-    sleep_ms(100);
-    outw(0x604, 0x2000);                 /* QEMU */
-    outw(0x4004, 0x3400);                /* VirtualBox */
-    outw(0xB004, 0x2000);                /* Bochs / older QEMU */
-    kprint("shutdown not supported by this hypervisor; halting.\n");
-    cli();
-    for (;;)
-        hlt();
-}
 
 /* ---------- dispatcher ---------- */
 
-static void execute(char *line)
+void shell_execute(char *line)
 {
     char *argv[ARG_MAX];
     int argc = split_args(line, argv);
@@ -521,10 +496,10 @@ static void execute(char *line)
     else if (strcmp(cmd, "touch") == 0)    cmd_touch(argc, argv);
     else if (strcmp(cmd, "rm") == 0)       cmd_rm(argc, argv);
     else if (strcmp(cmd, "panic") == 0)    panic("user-requested test panic", NULL);
-    else if (strcmp(cmd, "reboot") == 0)   cmd_reboot();
-    else if (strcmp(cmd, "shutdown") == 0) cmd_shutdown();
-    else if (strcmp(cmd, "poweroff") == 0) cmd_shutdown();
-    else if (strcmp(cmd, "halt") == 0)     cmd_shutdown();
+    else if (strcmp(cmd, "reboot") == 0)   power_reboot();
+    else if (strcmp(cmd, "shutdown") == 0) power_shutdown();
+    else if (strcmp(cmd, "poweroff") == 0) power_shutdown();
+    else if (strcmp(cmd, "halt") == 0)     power_shutdown();
     else
         kprintf("%s: command not found (try 'help')\n", cmd);
 }
@@ -538,14 +513,14 @@ void shell_run(void)
         fs_full_path(fs_cwd(), path, sizeof(path));
         u8 old = vga_get_color();
         vga_set_color(VGA_LIGHT_GREEN, VGA_BLACK);
-        kprint("vali@valios");
+        kprint("vali@glass67");
         vga_set_raw_color(old);
         kprintf(":%s$ ", path);
 
         read_line(line);
         char saved[LINE_MAX];
         strcpy(saved, line);
-        execute(line);
+        shell_execute(line);
         hist_add(saved);
     }
 }

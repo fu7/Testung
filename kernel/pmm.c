@@ -4,9 +4,9 @@
 
 #define MAX_FRAMES (PMM_LIMIT / FRAME_SIZE)
 
-/* E820 map stashed by the bootloader. */
-#define E820_COUNT_ADDR 0x8000
-#define E820_BUF_ADDR   0x8004
+/* E820 map stashed by the bootloader (above stage 2). */
+#define E820_COUNT_ADDR 0x9000
+#define E820_BUF_ADDR   0x9004
 
 struct e820_entry {
     u64 base;

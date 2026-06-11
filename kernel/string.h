@@ -15,3 +15,6 @@ char  *strcat(char *dst, const char *src);
 char  *strchr(const char *s, int c);
 
 int    atoi(const char *s);
+
+/* Minimal sprintf: %s %c %d %u %x %% with optional zero-pad width (%02d). */
+int    ksprintf(char *out, const char *fmt, ...);

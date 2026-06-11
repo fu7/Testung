@@ -4,9 +4,18 @@
 #include "string.h"
 #include "keyboard.h"
 
+static void (*out_hook)(char);
+static bool vga_disabled;
+
+void console_set_hook(void (*fn)(char)) { out_hook = fn; }
+void console_disable_vga(void)          { vga_disabled = true; }
+
 void putch(char c)
 {
-    vga_putc(c);
+    if (out_hook)
+        out_hook(c);
+    else if (!vga_disabled)
+        vga_putc(c);
     if (c == '\n') {
         serial_putc('\r');
         serial_putc('\n');

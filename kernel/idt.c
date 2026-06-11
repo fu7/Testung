@@ -2,6 +2,7 @@
 #include "io.h"
 #include "console.h"
 #include "vga.h"
+#include "gfx.h"
 #include "string.h"
 
 struct idt_entry {
@@ -63,7 +64,7 @@ static void pic_remap(void)
     outb(0x21, 0x01); io_wait();        /* 8086 mode */
     outb(0xA1, 0x01); io_wait();
     outb(0x21, 0xF8);                   /* unmask IRQ0 (timer), IRQ1 (kbd), IRQ2 (cascade) */
-    outb(0xA1, 0xFF);
+    outb(0xA1, 0xEF);                   /* unmask IRQ12 (PS/2 mouse) */
 }
 
 void idt_init(void)
@@ -97,6 +98,8 @@ void irq_register(int irq, irq_handler_t handler)
 void panic(const char *msg, regs_t *r)
 {
     cli();
+    console_set_hook(NULL);
+    gfx_panic_screen(msg);              /* no-op when not in graphics mode */
     vga_set_color(VGA_WHITE, VGA_BLUE);
     vga_clear();
     kprintf("\n  *** KERNEL PANIC ***\n\n  %s\n\n", msg);
