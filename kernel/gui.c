@@ -14,6 +14,7 @@
 #include "apps.h"
 #include "notify.h"
 #include "disk.h"
+#include "net.h"
 #include "io.h"
 
 #define TB_H   46
@@ -1015,6 +1016,8 @@ void gui_run(void)
             if (w->on_tick && w->on_tick(w))
                 dirty = true;
         }
+
+        net_poll();
 
         if (anim.active || (toast_visible() && timer_ticks() - notify_last_tick() < 10)
             || (start_open && timer_ticks() - start_t0 < 10))

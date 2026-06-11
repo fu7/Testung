@@ -10,6 +10,38 @@ static u32 pci_read(u8 bus, u8 dev, u8 fn, u8 off)
     return inl(0xCFC);
 }
 
+static void pci_write(u8 bus, u8 dev, u8 fn, u8 off, u32 val)
+{
+    u32 addr = 0x80000000u | ((u32)bus << 16) | ((u32)dev << 11)
+             | ((u32)fn << 8) | (off & 0xFC);
+    outl(0xCF8, addr);
+    outl(0xCFC, val);
+}
+
+bool pci_find_device(u16 vendor, u16 device, pci_dev_t *out)
+{
+    u32 want = (u32)vendor | ((u32)device << 16);
+    for (u8 bus = 0; bus < 8; bus++)
+        for (u8 dev = 0; dev < 32; dev++)
+            for (u8 fn = 0; fn < 8; fn++) {
+                if (pci_read(bus, dev, fn, 0) != want)
+                    continue;
+                out->bus = bus;
+                out->dev = dev;
+                out->fn = fn;
+                out->bar[0] = pci_read(bus, dev, fn, 0x10);
+                out->bar[1] = pci_read(bus, dev, fn, 0x14);
+                return true;
+            }
+    return false;
+}
+
+void pci_enable_master(const pci_dev_t *d)
+{
+    u32 cmd = pci_read(d->bus, d->dev, d->fn, 0x04);
+    pci_write(d->bus, d->dev, d->fn, 0x04, cmd | 0x07);
+}
+
 static const char *class_name(u8 cls, u8 sub)
 {
     switch (cls) {

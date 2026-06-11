@@ -15,6 +15,8 @@
 #include "task.h"
 #include "exec.h"
 #include "disk.h"
+#include "net.h"
+#include "ac97.h"
 
 #define LINE_MAX 256
 #define ARG_MAX  16
@@ -180,6 +182,10 @@ static void cmd_help(void)
         "  write <f> <text>  overwrite file with text\n"
         "  append <f> <text> append text to file\n"
         "  sync              flush /disk to the hard disk now\n"
+        "  ifconfig          network interface state\n"
+        "  dhcp              acquire an IP address via DHCP\n"
+        "  ping <a.b.c.d>    ICMP echo (4 tries)\n"
+        "  sound [hz] [ms]   play a tone through the AC'97 sound card\n"
         "  exec <path>       run an ELF program in ring 3 (try /bin/hello)\n"
         "  ps                list tasks\n"
         "  spawn             start a demo background thread\n"
@@ -537,6 +543,71 @@ void shell_execute(char *line)
     else if (strcmp(cmd, "mkdir") == 0)    cmd_mkdir(argc, argv);
     else if (strcmp(cmd, "touch") == 0)    cmd_touch(argc, argv);
     else if (strcmp(cmd, "rm") == 0)       cmd_rm(argc, argv);
+    else if (strcmp(cmd, "ifconfig") == 0) {
+        if (!net_present()) {
+            kprint("no e1000 network device found\n");
+        } else {
+            const u8 *m = net_mac();
+            char ip[20], gw[20];
+            net_format_ip(net_ip(), ip);
+            net_format_ip(net_gateway(), gw);
+            kprintf("eth0: mac %02x:%02x:%02x:%02x:%02x:%02x\n",
+                    m[0], m[1], m[2], m[3], m[4], m[5]);
+            kprintf("      ip %s  gateway %s%s\n",
+                    net_ip() ? ip : "(none - run 'dhcp')",
+                    net_gateway() ? gw : "(none)",
+                    net_ip() ? "" : "");
+        }
+    }
+    else if (strcmp(cmd, "dhcp") == 0) {
+        if (!net_present()) {
+            kprint("no e1000 network device found\n");
+        } else if (net_dhcp() == 0) {
+            char ip[20], gw[20];
+            net_format_ip(net_ip(), ip);
+            net_format_ip(net_gateway(), gw);
+            kprintf("bound: ip %s  gateway %s\n", ip, gw);
+        } else {
+            kprint("dhcp: no answer\n");
+        }
+    }
+    else if (strcmp(cmd, "ping") == 0) {
+        u32 ip = argc > 1 ? net_parse_ip(argv[1]) : 0;
+        if (!ip) {
+            kprint("usage: ping <a.b.c.d>\n");
+        } else if (!net_ip()) {
+            kprint("no IP address - run 'dhcp' first\n");
+        } else {
+            char ips[20];
+            net_format_ip(ip, ips);
+            for (int i = 0; i < 4; i++) {
+                u32 rtt;
+                int rc = net_ping(ip, &rtt);
+                if (rc == 0)
+                    kprintf("reply from %s: time %u ms\n", ips, rtt);
+                else if (rc == -2)
+                    kprintf("ping %s: host unreachable (no ARP)\n", ips);
+                else
+                    kprintf("ping %s: timeout\n", ips);
+            }
+        }
+    }
+    else if (strcmp(cmd, "sound") == 0) {
+        if (!ac97_present()) {
+            kprint("no AC'97 sound device found\n");
+        } else {
+            u32 hz = argc > 1 ? (u32)atoi(argv[1]) : 0;
+            u32 ms = argc > 2 ? (u32)atoi(argv[2]) : 180;
+            if (hz) {
+                ac97_tone(hz, ms);
+            } else {
+                static const u32 melody[] = { 523, 659, 784, 1047 };
+                for (int i = 0; i < 4; i++)
+                    ac97_tone(melody[i], 160);
+            }
+            kprint("played\n");
+        }
+    }
     else if (strcmp(cmd, "sync") == 0) {
         if (!disk_present()) {
             kprint("no disk detected\n");

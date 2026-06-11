@@ -9,4 +9,5 @@ void paging_init(u32 fb_addr);
 #define USER_VIRT 0x40000000u
 #define USER_SIZE 0x00400000u
 void paging_map_user(u32 phys_base);
+void paging_map_mmio(u32 addr);     /* identity-map the 4 MiB around addr */
 void paging_unmap_user(void);

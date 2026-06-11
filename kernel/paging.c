@@ -23,6 +23,12 @@ void paging_unmap_user(void)
     reload_cr3();
 }
 
+void paging_map_mmio(u32 addr)
+{
+    page_dir[addr >> 22] = (addr & 0xFFC00000) | 0x83;
+    reload_cr3();
+}
+
 void paging_init(u32 fb_addr)
 {
     /* 4 MiB pages via PSE: present | writable | page size */

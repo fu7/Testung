@@ -18,6 +18,8 @@
 #include "gui.h"
 #include "task.h"
 #include "disk.h"
+#include "net.h"
+#include "ac97.h"
 
 static void step(const char *what)
 {
@@ -108,6 +110,10 @@ void kmain(void)
     disk_init();
     if (disk_present())
                         step("persistent storage mounted at /disk (16 MiB)");
+    net_init();
+    if (net_present())
+                        step("e1000 network interface (run 'dhcp' to go online)");
+    if (ac97_init())    step("AC'97 audio (PCM out, 48 kHz)");
     task_init();        step("scheduler online (preemptive, 100 Hz slices)");
 
     sti();

@@ -74,12 +74,15 @@ $(IMG): build/stage1.bin build/stage2.bin build/kernel.bin
 	@echo "Built $@ ($$(stat -c%s $@) bytes)"
 
 # Run in QEMU with a graphical window
+QEMU_DEVS := -netdev user,id=n0 -device e1000,netdev=n0 \
+             -audiodev none,id=snd0 -device AC97,audiodev=snd0
+
 run: $(IMG)
-	qemu-system-i386 -m 128 -drive format=raw,file=$(IMG)
+	qemu-system-i386 -m 128 -drive format=raw,file=$(IMG) $(QEMU_DEVS)
 
 # Headless text mode: press 4 at the boot menu; shell on stdio via COM1
 run-serial: $(IMG)
-	qemu-system-i386 -m 128 -drive format=raw,file=$(IMG) -display none -serial stdio
+	qemu-system-i386 -m 128 -drive format=raw,file=$(IMG) $(QEMU_DEVS) -display none -serial stdio
 
 # Disk images for other hypervisors
 vmdk: $(IMG)
